@@ -18,8 +18,7 @@
     "db:generate": "npm --workspace=@smartprice/backend run db:generate",
     "db:migrate": "npm --workspace=@smartprice/backend run db:migrate",
     "db:migrate:deploy": "npm --workspace=@smartprice/backend run db:migrate:deploy",
-    "db:push": "npm --workspace=@smartprice/backend run db:push",
-    "db:seed": "npm --workspace=@smartprice/backend run db:seed"
+    "db:push": "npm --workspace=@smartprice/backend run db:push"
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
