@@ -1,16 +1,78 @@
 services:
-  postgres:
+  smartprice-postgres:
     image: postgres:16-alpine
-    container_name: smartprice-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: smartprice
-      POSTGRES_PASSWORD: smartprice_dev_password
-      POSTGRES_DB: smartprice
-    ports:
-      - "5432:5432"
+      POSTGRES_USER: ${POSTGRES_USER:-smartprice}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-smartprice}
     volumes:
       - smartprice_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smartprice} -d ${POSTGRES_DB:-smartprice}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - smartprice_internal
+
+  smartprice-backend:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      smartprice-postgres:
+        condition: service_healthy
+    expose:
+      - "4000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 4000
+      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-smartprice}:${POSTGRES_PASSWORD}@smartprice-postgres:5432/${POSTGRES_DB:-smartprice}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET is required}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET is required}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      DEVICE_TOKEN_SECRET: ${DEVICE_TOKEN_SECRET:?DEVICE_TOKEN_SECRET is required}
+      PAIRING_CODE_TTL_SECONDS: ${PAIRING_CODE_TTL_SECONDS:-300}
+      QR_PAIRING_TTL_SECONDS: ${QR_PAIRING_TTL_SECONDS:-120}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/api/v1/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - smartprice_internal
+
+  smartprice-frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+        NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-DUROZEN SMARTPRICE}
+        NEXT_PUBLIC_APP_VERSION: ${NEXT_PUBLIC_APP_VERSION:-1.0.0}
+        VITE_API_URL: ${VITE_API_URL:-/api/v1}
+        VITE_WS_URL: ${VITE_WS_URL:-}
+        VITE_APP_VERSION: ${VITE_APP_VERSION:-1.0.0}
+    restart: unless-stopped
+    depends_on:
+      smartprice-backend:
+        condition: service_healthy
+    expose:
+      - "80"
+    networks:
+      - smartprice_internal
+      - dokploy-network
 
 volumes:
   smartprice_pgdata:
+
+networks:
+  smartprice_internal:
+    driver: bridge
+  dokploy-network:
+    external: true
